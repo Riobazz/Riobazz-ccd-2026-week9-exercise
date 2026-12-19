@@ -16,22 +16,37 @@ def calculate(a: float, b: float, op: str) -> float:
     raise ValueError(f"Unsupported operation: {op}")
 
 
-def lambda_handler(event, context):
-    """
-    TODO (Step 2): Parse AWS API Gateway proxy events and return:
-    {
-        "statusCode": 200,
-        "headers": {"Content-Type": "application/json"},
-        "body": json.dumps({"a": a, "b": b, "op": op, "result": result}),
-    }
-    Support:
-    1) GET query string parameters: event.get("queryStringParameters") -> {a, b, op}
-    2) POST JSON body: event.get("body") -> JSON string with {a, b, op}
-    3) GET path parameters: event.get("pathParameters") -> {op, a, b}
-    Return statusCode 400 with {"error": "..."} JSON on missing/invalid inputs or ValueError.
-    """
+def _response(status_code: int, payload: dict) -> dict:
     return {
-        "statusCode": 501,
+        "statusCode": status_code,
         "headers": {"Content-Type": "application/json"},
-        "body": json.dumps({"error": "TODO: implement lambda_handler"}),
+        "body": json.dumps(payload),
     }
+
+
+def lambda_handler(event, context):
+    params = {}
+    if event.get("body"):
+        try:
+            body_data = json.loads(event["body"]) if isinstance(event["body"], str) else event["body"]
+            if isinstance(body_data, dict):
+                params = body_data
+        except json.JSONDecodeError:
+            return _response(400, {"error": "Invalid JSON body"})
+    elif event.get("queryStringParameters"):
+        params = event["queryStringParameters"]
+    elif event.get("pathParameters"):
+        params = event["pathParameters"]
+
+    if not params or not all(k in params for k in ("a", "b", "op")):
+        return _response(400, {"error": "Missing required parameters: a, b, op"})
+
+    try:
+        a = float(params["a"])
+        b = float(params["b"])
+        op = str(params["op"])
+        result = calculate(a, b, op)
+    except (TypeError, ValueError) as exc:
+        return _response(400, {"error": str(exc)})
+
+    return _response(200, {"a": a, "b": b, "op": op, "result": result})
